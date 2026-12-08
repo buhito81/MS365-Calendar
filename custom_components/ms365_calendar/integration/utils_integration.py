@@ -42,9 +42,9 @@ _LOGGER = logging.getLogger(__name__)
 warnings.filterwarnings("ignore", category=MarkupResemblesLocatorWarning)
 
 
-def clean_html(html):
+async def async_clean_html(hass: HomeAssistant, html):
     """Clean the HTML."""
-    soup = BeautifulSoup(html, features="html.parser")
+    soup = await hass.async_add_executor_job(BeautifulSoup, html, "html.parser")
     if body := soup.find("body"):
         # get text
         text = body.get_text()
@@ -68,7 +68,7 @@ def format_event_data(event):
         "start": get_hass_date(event.start, event.is_all_day),
         "end": get_hass_date(get_end_date(event), event.is_all_day),
         "all_day": event.is_all_day,
-        "description": clean_html(event.body),
+        "description": event.clean_body,
         "location": event.location["displayName"],
         "locations": _locations(event.locations),
         "online_meeting": _online_meeting(event),
@@ -238,7 +238,7 @@ def _add_body(event, body, body_is_text):
     if body_is_text:
         # The HA calendar only has the text from clean_html, so writing it back
         # unchanged would replace the HTML body and lose its links and formatting
-        if is_unchanged_text(body, event.body):
+        if is_unchanged_text(body, event.clean_body):
             return
         event.body_type = "text"
     event.body = body
@@ -296,6 +296,8 @@ def _rrule_processing(event, rrule):
     if rules["FREQ"] == "DAILY":
         event.recurrence.set_daily(interval, **kwargs)
 
+    event.recurrence.recurrence_time_zone = None
+
 
 def _process_byday(byday):
     days = []
@@ -311,7 +313,7 @@ def _process_byday(byday):
 
 def is_unchanged_text(text, body):
     """Check if text from the HA calendar is just the text of the body."""
-    return text is not None and text.strip() == clean_html(body).strip()
+    return text is not None and text.strip() == body.strip()
 
 
 def build_calendar_entity_id(device_id, entity_name):

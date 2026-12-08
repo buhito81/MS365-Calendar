@@ -3,9 +3,11 @@
 import logging
 import re
 
+from homeassistant.core import HomeAssistant
 from O365.calendar import EventResponse  # pylint: disable=no-name-in-module
 
 from ..const_integration import EVENT_SYNC, ITEMS
+from ..utils_integration import async_clean_html
 from .api import MS365CalendarEventStoreService, MS365CalendarService
 from .store import CalendarStore, ScopedCalendarStore
 
@@ -17,6 +19,7 @@ class MS365CalendarEventSyncManager:
 
     def __init__(
         self,
+        hass: HomeAssistant,
         api: MS365CalendarService,
         calendar_id: str | None = None,
         store: CalendarStore | None = None,
@@ -25,6 +28,7 @@ class MS365CalendarEventSyncManager:
         show_as_exclude: list | None = None,
     ) -> None:
         """Initialize CalendarEventSyncManager."""
+        self._hass = hass
         self._api = api
         self.calendar_id = calendar_id
         self._store = ScopedCalendarStore(
@@ -49,7 +53,10 @@ class MS365CalendarEventSyncManager:
         events = await self._api.async_list_events(start_date, end_date)
         events = [event for event in events if not self._is_hidden(event)]
 
-        return self._filter_events(events)
+        filtered_events = self._filter_events(events)
+        for event in filtered_events:
+            event.clean_body = await async_clean_html(self._hass, event.body)
+        return filtered_events
 
     def _is_hidden(self, event):
         """Check if the settings hide the event, by the owner's response or show as."""
