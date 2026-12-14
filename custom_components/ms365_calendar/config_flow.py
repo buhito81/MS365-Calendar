@@ -43,6 +43,7 @@ from .const import (
     CONF_ENTITY_NAME,
     CONF_ENVIRONMENT_SECRET,
     CONF_FAILED_PERMISSIONS,
+    CONF_PUBLIC_AUTH,
     CONF_SHARED_MAILBOX,
     CONF_TENANT_ID,
     CONF_URL,
@@ -51,6 +52,7 @@ from .const import (
     ERROR_INVALID_SHARED_MAILBOX,
     ERROR_INVALID_TENANT,
     ERROR_INVALID_URL,
+    ERROR_PERSONAL_ACCOUNT,
     MS365_CLIENT_SECRET,
     OAUTH_REDIRECT_URL,
     TOKEN_ERROR_FILE,
@@ -58,11 +60,17 @@ from .const import (
     TOKEN_FILE_OUTDATED,
     CountryOptions,
 )
-from .helpers.utils import get_country, get_credentials, get_tenant_id
+from .helpers.utils import (
+    async_check_personal_account,
+    get_country,
+    get_credentials,
+    get_tenant_id,
+)
 from .integration import config_flow_integration
 from .integration.config_flow_integration import (
     INTEGRATION_CONFIG_MINOR_VERSION,
     INTEGRATION_CONFIG_VERSION,
+    INTEGRATION_PERSONAL_ACCOUNT_SUPPORTED,
     MS365OptionsFlowHandler,
     integration_reconfigure_schema,
     integration_validate_schema,
@@ -276,6 +284,16 @@ class MS365ConfigFlow(ConfigFlow, domain=DOMAIN):
             errors[error_key] = "invalid_url"
             return errors
 
+        if (
+            not INTEGRATION_PERSONAL_ACCOUNT_SUPPORTED
+            and await async_check_personal_account(
+                self.hass, self._ms365account.account
+            )
+        ):
+            _LOGGER.warning(ERROR_PERSONAL_ACCOUNT)
+            errors[error_key] = "personal_account"
+            return errors  # pragma: no cover
+
         if self._ms365account.account.username:
             await self.hass.async_add_executor_job(
                 ft.partial(
@@ -353,23 +371,34 @@ class MS365ConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_CLIENT_ID, default=entry_data[CONF_CLIENT_ID]
             ): probatio.All(cv.string, probatio.Strip),
             probatio.Required(
+                CONF_PUBLIC_AUTH, default=entry_data.get(CONF_PUBLIC_AUTH, False)
+            ): BooleanSelector(),
+            data_entry_flow.Required(
                 CONF_ENVIRONMENT_SECRET,
                 default=entry_data.get(CONF_ENVIRONMENT_SECRET, False),
+                visible=[{"field": CONF_PUBLIC_AUTH, "value": False}],
             ): BooleanSelector(),
             data_entry_flow.Required(
                 CONF_CLIENT_SECRET,
                 default=entry_data.get(CONF_CLIENT_SECRET),
-                visible={"field": CONF_ENVIRONMENT_SECRET, "value": False},
+                visible=[
+                    {"field": CONF_ENVIRONMENT_SECRET, "value": False},
+                    {"field": CONF_PUBLIC_AUTH, "value": False},
+                ],
             ): probatio.All(cv.string, probatio.Strip),
             data_entry_flow.Required(
                 CONF_CLIENT_SECRET_VARIABLE,
                 default=entry_data.get(
                     CONF_CLIENT_SECRET_VARIABLE, MS365_CLIENT_SECRET
                 ),
-                visible={"field": CONF_ENVIRONMENT_SECRET, "value": True},
+                visible=[
+                    {"field": CONF_ENVIRONMENT_SECRET, "value": True},
+                    {"field": CONF_PUBLIC_AUTH, "value": False},
+                ],
             ): probatio.All(cv.string, probatio.Strip),
             probatio.Optional(
-                CONF_ALT_AUTH_METHOD, default=entry_data[CONF_ALT_AUTH_METHOD]
+                CONF_ALT_AUTH_METHOD,
+                default=entry_data[CONF_ALT_AUTH_METHOD],
             ): BooleanSelector(),
             probatio.Required(CONF_API_OPTIONS): section(
                 probatio.Schema(

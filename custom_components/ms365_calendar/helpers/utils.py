@@ -13,6 +13,7 @@ from ..const import (
     CONF_CLIENT_SECRET,
     CONF_CLIENT_SECRET_VARIABLE,
     CONF_ENVIRONMENT_SECRET,
+    CONF_PUBLIC_AUTH,
     CONF_TENANT_ID,
     DEFAULT_TENANT_ID,
     PERSONAL_ACCOUNT_TENANTID,
@@ -54,6 +55,9 @@ def create_issue_id(error, entry_id):
 def get_credentials(config):
     """Return the configured client credentials."""
     error = False
+    if config.get(CONF_PUBLIC_AUTH):
+        return (config.get(CONF_CLIENT_ID)), error
+
     client_secret = config.get(CONF_CLIENT_SECRET)
     if config.get(CONF_ENVIRONMENT_SECRET):
         environ_var = config.get(CONF_CLIENT_SECRET_VARIABLE)
@@ -66,10 +70,10 @@ def get_credentials(config):
     return (config.get(CONF_CLIENT_ID), client_secret), error
 
 
-async def async_check_personal_account(hass: HomeAssistant, coordinator):
+async def async_check_personal_account(hass: HomeAssistant, user_account):
     """Check if account is a personal account."""
     account = await hass.async_add_executor_job(
-        coordinator.account.connection.token_backend.get_account
+        user_account.connection.token_backend.get_account
     )
 
     tenant_id = account["home_account_id"].removeprefix(
